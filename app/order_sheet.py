@@ -29,10 +29,12 @@ from .db import INSTANCE_DIR, LOCAL_TZ, get_setting, now, to_local
 MIRROR_PATH = os.path.join(INSTANCE_DIR, "order_items.csv")
 ITEM_SLOTS = 7
 SYNC_TIMEOUT = 20
-# Saving a quotation waits less than a batch does: the row is already in the
-# local mirror by then, so there is nothing to gain by making somebody stare at
-# a phone while Apps Script wakes up.  It syncs from Setup afterwards.
-SAVE_TIMEOUT = 8
+# Saving a quotation waits less than a batch does, but it has to allow for
+# Apps Script waking up and opening a sheet of twenty thousand rows.  Eight
+# seconds did not, so an ordinary save was reported as failed and the row sat
+# waiting for somebody to press Sync all pending.  A warm script answers in two
+# or three.
+SAVE_TIMEOUT = 25
 
 # The trailing spaces in some of these names are part of the sheet's own
 # headers - they must be reproduced exactly or the Apps Script cannot match
@@ -395,14 +397,18 @@ def sync_machine(machine):
                   else "Updated in the Machines tab.")
 
 
-def sync_quote(quote, timeout=None):
+def sync_quote(quote, timeout=None, mirror=True):
     """Mirror locally, then push to the sheet when one is connected.
 
     Returns (synced, message).  A failed push is never fatal: the row is always
     in the local mirror and the quote can be re-synced from Setup.
+
+    `mirror` is off for a retry of a quotation that has been saved already -
+    otherwise every attempt wrote the same row into order_items.csv again.
     """
     row = build_row(quote)
-    append_mirror(row)
+    if mirror:
+        append_mirror(row)
     if not is_configured():
         return False, "Saved locally. Connect a Google Sheet under Setup to sync."
     try:

@@ -3,6 +3,7 @@
 import csv
 import io
 import os
+import threading
 import time
 from datetime import datetime
 
@@ -599,6 +600,40 @@ def persist_quote(data, quote_id=None):
     return quote
 
 
+# A quotation whose push failed is tried once more on its own, a little later.
+# Apps Script is usually only cold, and warm by then; without this somebody has
+# to notice the NOT IN SHEET tag and press Sync all pending for a sheet that
+# was never really unreachable.
+RETRY_AFTER = 20.0
+_retrying = set()
+_retry_lock = threading.Lock()
+
+
+def retry_sync_later(quote_id):
+    with _retry_lock:
+        if quote_id in _retrying:
+            return
+        _retrying.add(quote_id)
+
+    def run():
+        try:
+            time.sleep(RETRY_AFTER)
+            conn = get_db()
+            quote = load_quote(conn, quote_id)
+            # Somebody may have synced it by hand in the meantime.
+            if quote and not quote.get("synced_at"):
+                synced, message = sync_quote(quote, mirror=False)
+                record_sync(conn, quote_id, synced, message)
+            conn.close()
+        except Exception as exc:                  # noqa: BLE001
+            app.logger.warning("Retry of quotation %s failed: %s", quote_id, exc)
+        finally:
+            with _retry_lock:
+                _retrying.discard(quote_id)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 def save_and_sync(data, quote_id=None):
     """Persist the quotation, then record it in the Order items sheet.
 
@@ -610,6 +645,9 @@ def save_and_sync(data, quote_id=None):
     conn = get_db()
     record_sync(conn, quote["id"], synced, message)
     conn.close()
+    if not synced and sheet_configured():
+        retry_sync_later(quote["id"])
+        message += " Trying again in the background."
     quote["synced"] = synced
     quote["sync_message"] = message
     return quote
@@ -735,7 +773,7 @@ def sync_one(quote_id):
                      "Apps Script web app URL and press Test the connection.",
         }), 400
 
-    synced, message = sync_quote(quote)
+    synced, message = sync_quote(quote, mirror=False)
     record_sync(conn, quote_id, synced, message)
     conn.close()
     if synced:
@@ -762,7 +800,7 @@ def sync_pending():
         if position and time.monotonic() - started > SYNC_BUDGET:
             break
         quote = load_quote(conn, quote_id)
-        synced, message = sync_quote(quote)
+        synced, message = sync_quote(quote, mirror=False)
         record_sync(conn, quote_id, synced, message)
         if synced:
             done += 1
