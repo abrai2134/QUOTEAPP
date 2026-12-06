@@ -497,28 +497,58 @@ QUOTE_SORTS = {
 }
 
 
+def date_window(args):
+    """The from/to dates as timestamp bounds, or (None, None) for all dates.
+
+    Dates are stored as "YYYY-MM-DD HH:MM:SS", which compares correctly as
+    text, so the bounds are the first and last second of the days given.
+    """
+    def day(name):
+        value = normalise_stamp(args.get(name))
+        return value[:10] if value else ""
+
+    start, end = day("from"), day("to")
+    if start and end and start > end:
+        start, end = end, start
+    return (f"{start} 00:00:00" if start else None,
+            f"{end} 23:59:59" if end else None)
+
+
 @app.get("/api/quotes")
 def list_quotes():
     query = (request.args.get("q") or "").strip()
     limit = min(int(request.args.get("limit", 50)), 200)
     order = QUOTE_SORTS.get(request.args.get("sort"), QUOTE_SORTS["date_desc"])
-    conn = get_db()
+    start, end = date_window(request.args)
+
+    where, params = [], []
     if query:
         like = f"%{query}%"
-        rows = conn.execute(
-            """SELECT q.*, c.name AS company_name FROM quotes q
-               LEFT JOIN companies c ON c.id = q.company_id
-               WHERE q.party_name LIKE ? OR q.quote_no LIKE ? OR q.city LIKE ?
-                  OR q.sheet_id LIKE ? OR q.salesperson LIKE ?
-               ORDER BY """ + order + " LIMIT ?",
-            (like, like, like, like, like, limit)).fetchall()
-    else:
-        rows = conn.execute(
-            """SELECT q.*, c.name AS company_name FROM quotes q
-               LEFT JOIN companies c ON c.id = q.company_id
-               ORDER BY """ + order + " LIMIT ?", (limit,)).fetchall()
+        where.append("(q.party_name LIKE ? OR q.quote_no LIKE ? OR q.city LIKE ?"
+                     " OR q.sheet_id LIKE ? OR q.salesperson LIKE ?)")
+        params += [like] * 5
+    if start:
+        where.append("q.quote_date >= ?")
+        params.append(start)
+    if end:
+        where.append("q.quote_date <= ?")
+        params.append(end)
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT q.*, c.name AS company_name FROM quotes q "
+        "LEFT JOIN companies c ON c.id = q.company_id" + clause +
+        " ORDER BY " + order + " LIMIT ?", params + [limit]).fetchall()
+    # Counted over everything that matches, not just the page on screen, so a
+    # day's or a month's takings read correctly.
+    summary = conn.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(q.grand_total), 0) AS total "
+        "FROM quotes q" + clause, params).fetchone()
     conn.close()
-    return jsonify(rows_to_dicts(rows))
+    return jsonify({"quotes": rows_to_dicts(rows),
+                    "count": summary["n"], "total": summary["total"],
+                    "shown": len(rows)})
 
 
 @app.get("/api/quotes/<int:quote_id>")

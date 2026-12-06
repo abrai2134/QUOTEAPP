@@ -80,6 +80,16 @@ textarea { resize: vertical; line-height: 1.45; }
   margin-top: 0; padding: 9px 11px; font-size: 14px; border-radius: 9px;
 }
 
+/* ---------------- date range ---------------- */
+.date-range { margin-bottom: 12px; }
+.date-range label { margin-bottom: 0; }
+
+.period-summary {
+  margin: 0 0 12px; padding: 9px 12px; border-radius: 9px;
+  background: #e6edf7; color: var(--navy);
+  font-size: 13px; font-weight: 600;
+}
+
 /* ---------------- cards ---------------- */
 .card-list { display: flex; flex-direction: column; gap: 8px; }
 .card {

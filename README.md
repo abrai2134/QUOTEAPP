@@ -13,7 +13,7 @@ limit, and your client list never leaves your computer.
 
 | Screen | What it does |
 |---|---|
-| **Quotes** | Every quotation and proforma you have raised, newest first, searchable by party, city or id |
+| **Quotes** | Every quotation and proforma you have raised, newest first, searchable by party, city or id, sortable, and filterable by date — today, this month, or any two dates, with the count and value for that period |
 | **New** | The quotation form (document → company → party → items → totals → follow-up → terms) |
 | **Parties** | All **6,723** parties; search, tap to edit, or **+ Add a new party** |
 | **Machines** | All **628** models with live rates; tap to edit a rate, or **+ Add a new machine** |

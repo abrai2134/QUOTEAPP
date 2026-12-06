@@ -36,6 +36,28 @@
         <option value="amount_asc">Amount, low to high</option>
       </select>
     </div>
+    <div class="sortbar">
+      <label for="quotePeriod">Dates</label>
+      <select id="quotePeriod">
+        <option value="all">All dates</option>
+        <option value="today">Today</option>
+        <option value="yesterday">Yesterday</option>
+        <option value="7">Last 7 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="month">This month</option>
+        <option value="lastmonth">Last month</option>
+        <option value="custom">Between two dates…</option>
+      </select>
+    </div>
+    <div class="row-2 date-range" id="quoteRange" hidden>
+      <label>From
+        <input type="date" id="quoteFrom">
+      </label>
+      <label>To
+        <input type="date" id="quoteTo">
+      </label>
+    </div>
+    <p class="period-summary" id="quoteSummary" hidden></p>
     <div id="quoteList" class="card-list"></div>
     <p class="empty" id="quotesEmpty" hidden>No quotations yet. Tap <b>+ New</b> to raise your first one.</p>
   </section>

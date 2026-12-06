@@ -155,12 +155,52 @@ $('#sheetBackdrop').onclick = (e) => { if (e.target.id === 'sheetBackdrop') clos
 
 /* ----------------------------------------------------------- quotes list */
 
+// The From/To dates the chosen period works out to.  "" means no bound.
+function periodDates() {
+  const choice = $('#quotePeriod').value;
+  if (choice === 'custom') return [$('#quoteFrom').value, $('#quoteTo').value];
+  if (choice === 'all') return ['', ''];
+
+  const d = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+    .toISOString().slice(0, 10);
+  const today = new Date();
+  const daysAgo = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x; };
+
+  if (choice === 'today') return [d(today), d(today)];
+  if (choice === 'yesterday') return [d(daysAgo(1)), d(daysAgo(1))];
+  if (choice === '7' || choice === '30') {
+    return [d(daysAgo(Number(choice) - 1)), d(today)];
+  }
+  if (choice === 'month') {
+    return [d(new Date(today.getFullYear(), today.getMonth(), 1)), d(today)];
+  }
+  // last month: the first to the last day of the month before this one
+  const first = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+  const last = new Date(today.getFullYear(), today.getMonth(), 0);
+  return [d(first), d(last)];
+}
+
 async function loadQuotes(query = '') {
   const sort = $('#quoteSort').value;
-  const rows = await api(`/api/quotes?q=${encodeURIComponent(query)}&sort=${sort}`);
+  const [from, to] = periodDates();
+  $('#quoteRange').hidden = $('#quotePeriod').value !== 'custom';
+  const res = await api(`/api/quotes?q=${encodeURIComponent(query)}&sort=${sort}`
+    + `&from=${from}&to=${to}`);
+  const rows = res.quotes;
+
+  const summary = $('#quoteSummary');
+  const filtered = Boolean(from || to || query);
+  summary.hidden = !filtered;
+  if (filtered) {
+    const shown = res.count > rows.length ? ` · showing the first ${rows.length}` : '';
+    summary.textContent = res.count
+      ? `${res.count} quotation${res.count === 1 ? '' : 's'} · ${money(res.total)}${shown}`
+      : 'Nothing in that period.';
+  }
+
   const list = $('#quoteList');
   list.innerHTML = '';
-  $('#quotesEmpty').hidden = rows.length > 0 || Boolean(query);
+  $('#quotesEmpty').hidden = rows.length > 0 || filtered;
   rows.forEach((q) => {
     const card = document.createElement('button');
     card.className = 'card';
@@ -182,8 +222,23 @@ async function loadQuotes(query = '') {
   });
 }
 
+const reloadQuotes = () => loadQuotes($('#quoteSearch').value);
 $('#quoteSearch').addEventListener('input', debounce((e) => loadQuotes(e.target.value)));
-$('#quoteSort').addEventListener('change', () => loadQuotes($('#quoteSearch').value));
+$('#quoteSort').addEventListener('change', reloadQuotes);
+$('#quotePeriod').addEventListener('change', () => {
+  const custom = $('#quotePeriod').value === 'custom';
+  $('#quoteRange').hidden = !custom;
+  // Start a custom range on this month, so both boxes hold something sensible.
+  if (custom && !$('#quoteFrom').value) {
+    const now = new Date();
+    $('#quoteFrom').value = new Date(now.getFullYear(), now.getMonth(), 1)
+      .toLocaleDateString('en-CA');
+    $('#quoteTo').value = now.toLocaleDateString('en-CA');
+  }
+  reloadQuotes();
+});
+$('#quoteFrom').addEventListener('change', reloadQuotes);
+$('#quoteTo').addEventListener('change', reloadQuotes);
 
 /* ---------------------------------------------------------- quote detail */
 
